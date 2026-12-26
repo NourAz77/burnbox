@@ -1,0 +1,33 @@
+[project]
+name = "secure-file-transfer"
+version = "0.1.0"
+description = "A FastAPI service for transferring files securely."
+readme = "README.md"
+authors = [
+    { name = "Minazuki7", email = "raul.g.nour@gmail.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "cryptography>=51.0.1",
+    "fastapi[standard]",
+    "psycopg[binary]",
+    "sqlmodel",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "pytest",
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+src = ["src"]
+extend-exclude = ["venv.bak"]
