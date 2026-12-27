@@ -1,12 +1,17 @@
 
+import datetime
 import os
+from typing import Annotated
 
-from fastapi import  UploadFile
+from fastapi import  Depends, UploadFile
 from config import MASTER_KEY
 from models import FileContent , File
 from sqlmodel import Session
 from uuid import UUID
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from services.owner import get_current_user_id
+from utils.time import now
 
 class FileMissing(Exception):
     pass
@@ -14,10 +19,10 @@ class FileExpired(Exception):
     pass
 class Unauthorized(Exception):
     pass
-def save_file(file:UploadFile , session : Session )-> File:
+def save_file(file:UploadFile , session : Session , currentUserId : UUID  )-> File:
     f = File()
     fc = FileContent()
-    f.owner_id='e6617322-3f5e-4f66-800f-d16812ca87e7'
+    f.owner_id=currentUserId
     fc.file=f
     data = file.file.read()
     encrypt_result=file_encrypt(data,f.id)
@@ -40,6 +45,8 @@ def download_file(file_id: UUID, session: Session  ) -> dict[bytes,str,str] | No
     fileContent = session.get(FileContent, file_id)
     if file is None:
         raise FileMissing
+    if not allow_download(file.expires_at):
+        raise FileExpired
     data = file_decrypt(fileContent.data,fileContent.encrypted_key,file_id)
     return {"data":data , "file_name"  : file.original_name , "type" : file.content_type} 
 
@@ -70,3 +77,8 @@ def file_decrypt(file:bytes,encrypted_key:bytes,file_id: UUID) -> bytes:
     data=decrypt_with_aes(file,encryption_key,file_id)
     
     return data
+
+def allow_download(expiration:datetime) -> bool:
+    if now() > expiration : 
+        return False
+    return True

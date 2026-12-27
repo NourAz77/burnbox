@@ -8,9 +8,11 @@ authors = [
 ]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "argon2-cffi>=25.1.0",
     "cryptography>=51.0.1",
     "fastapi[standard]",
     "psycopg[binary]",
+    "pyjwt>=2.15.1",
     "sqlmodel",
 ]
 

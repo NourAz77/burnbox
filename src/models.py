@@ -3,13 +3,9 @@ from uuid import UUID, uuid4
 
 from sqlmodel import DateTime, Field, Relationship, SQLModel
 
-from config import DEFAULT_EXPIRY_HOURS
+from utils.time import deadline, now
 
 
-def now() -> datetime:
-    return datetime.now(UTC)
-def deadline() -> datetime:
-     return datetime.now(UTC)+timedelta(hours=DEFAULT_EXPIRY_HOURS)
 
 class Owner(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
