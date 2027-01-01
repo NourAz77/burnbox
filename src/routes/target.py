@@ -1,8 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from database import SessionDep
-from schema import AddTarget, ReturnTarget
-from services.file import FileMissing, get_owned_file
+from schema import AddTarget, RequestCode, ReturnTarget
+from services.file import get_owned_file, request_code
 from services.owner import CurrentUserId
 from services.target import add_target
 
@@ -13,8 +13,10 @@ router = APIRouter()
 def create_target(
     data: AddTarget, session: SessionDep, current_user_id: CurrentUserId
 ) -> ReturnTarget:
-    try:
-        file = get_owned_file(data.file_id, current_user_id, session)
-    except FileMissing as err:
-        raise HTTPException(status_code=404, detail="File not found") from err
+    file = get_owned_file(data.file_id, current_user_id, session)
     return add_target(data.email, file.id, session)
+
+
+@router.post("/requestCode/", status_code=204)
+def send_code(data: RequestCode, session: SessionDep) -> None:
+    request_code(data.token, session)

@@ -1,19 +1,12 @@
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Response, UploadFile
 
 from database import SessionDep
 from models import File
 from schema import DownloadParams
-from services.file import (
-    FileExpired,
-    FileMissing,
-    Unauthorized,
-    download_file,
-    get_owned_file,
-    save_file,
-)
+from services.file import download_file, get_owned_file, save_file
 from services.owner import CurrentUserId
 
 router = APIRouter()
@@ -30,22 +23,12 @@ def create_upload_file(
 def read_file(
     file_id: UUID, session: SessionDep, current_user_id: CurrentUserId
 ) -> File:
-    try:
-        return get_owned_file(file_id, current_user_id, session)
-    except FileMissing as err:
-        raise HTTPException(status_code=404, detail="File not found") from err
+    return get_owned_file(file_id, current_user_id, session)
 
 
 @router.post("/filesDownload/{file_id}")
 def download(file_id: UUID, params: DownloadParams, session: SessionDep) -> Response:
-    try:
-        file = download_file(file_id, params.email, params.token, params.otp, session)
-    except FileMissing as err:
-        raise HTTPException(status_code=404, detail="File not found") from err
-    except FileExpired as err:
-        raise HTTPException(status_code=410, detail="File has expired") from err
-    except Unauthorized as err:
-        raise HTTPException(status_code=403, detail="Invalid link or code") from err
+    file = download_file(file_id, params.email, params.token, params.otp, session)
     return Response(
         content=file.data,
         media_type=file.content_type,

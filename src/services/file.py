@@ -1,30 +1,33 @@
 import os
 from dataclasses import dataclass
+from datetime import timedelta
 from uuid import UUID
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import UploadFile
 from sqlmodel import Session
 
-from config import MASTER_KEY
+from config import MASTER_KEY, MAX_UPLOAD_MB
+from errors import (
+    CodeRequestedTooSoon,
+    FileExpired,
+    FileMissing,
+    FileTooBig,
+    InvalidLink,
+    InvalidLinkOrCode,
+)
 from models import File, FileContent, Target
-from services.target import get_target_by_token, otp_matches
+from services.target import (
+    OTP_LIFETIME,
+    get_target_by_token,
+    otp_matches,
+    send_otp,
+)
 from utils.time import now
 
 NONCE_SIZE = 12
 MAX_OTP_ATTEMPTS = 5
-
-
-class FileMissing(Exception):
-    pass
-
-
-class FileExpired(Exception):
-    pass
-
-
-class Unauthorized(Exception):
-    pass
+OTP_RESEND_DELAY = timedelta(minutes=1)
 
 
 @dataclass
@@ -35,7 +38,10 @@ class DownloadedFile:
 
 
 def save_file(file: UploadFile, session: Session, owner_id: UUID) -> File:
-    data = file.file.read()
+    max_size = MAX_UPLOAD_MB * 1024 * 1024
+    data = file.file.read(max_size + 1)
+    if len(data) > max_size:
+        raise FileTooBig
     saved = File(
         owner_id=owner_id,
         original_name=file.filename or "file",
@@ -54,7 +60,6 @@ def save_file(file: UploadFile, session: Session, owner_id: UUID) -> File:
 
 def get_owned_file(file_id: UUID, owner_id: UUID, session: Session) -> File:
     file = session.get(File, file_id)
-    # Same error in both cases, so we don't reveal that someone else's file exists.
     if file is None or file.owner_id != owner_id:
         raise FileMissing
     return file
@@ -82,18 +87,31 @@ def download_file(
     return result
 
 
+def request_code(token: str, session: Session) -> None:
+    target = get_target_by_token(session, token)
+    if target is None:
+        raise InvalidLink
+    if now() > target.file.expires_at:
+        raise FileExpired
+    if target.otp_expires_at is not None:
+        last_sent = target.otp_expires_at - OTP_LIFETIME
+        if now() < last_sent + OTP_RESEND_DELAY:
+            raise CodeRequestedTooSoon
+    send_otp(target, session)
+
+
 def check_share(
     file: File, email: str, token: str, otp: str, session: Session
 ) -> Target:
     target = get_target_by_token(session, token)
     if target is None or target.file_id != file.id or target.email != email:
-        raise Unauthorized
+        raise InvalidLinkOrCode
     if target.otp_attempts >= MAX_OTP_ATTEMPTS:
-        raise Unauthorized
+        raise InvalidLinkOrCode
     if not otp_matches(target, otp):
         target.otp_attempts += 1
         session.commit()
-        raise Unauthorized
+        raise InvalidLinkOrCode
     return target
 
 
@@ -108,7 +126,6 @@ def decrypt_with_aes(data: bytes, key: bytes, file_id: UUID) -> bytes:
 
 
 def file_encrypt(data: bytes, file_id: UUID) -> tuple[bytes, bytes]:
-    """Return the encrypted data and the encrypted key that unlocks it."""
     data_key = AESGCM.generate_key(bit_length=256)
     return (
         encrypt_with_aes(data, data_key, file_id),

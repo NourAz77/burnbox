@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from database import create_db_and_tables
+from errors import AppError, handle_app_error
 from routes import file, owner, target
 
 
@@ -13,6 +14,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+app.add_exception_handler(AppError, handle_app_error)
 
 app.include_router(file.router)
 app.include_router(owner.router)

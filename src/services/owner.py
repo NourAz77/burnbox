@@ -5,26 +5,19 @@ from uuid import UUID
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from config import ACCESS_TOKEN_EXPIRE_MINUTES, ALGORITHM, SECRET_KEY
 from database import SessionDep
+from errors import EmailTaken, NotLoggedIn, WrongLogin
 from models import Owner
 from utils.time import now
 
 ph = PasswordHasher()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
-
-
-def unauthorized(detail: str) -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail=detail,
-        headers={"WWW-Authenticate": "Bearer"},
-    )
 
 
 def create_user(email: str, password: str, session: Session) -> Owner:
@@ -34,9 +27,7 @@ def create_user(email: str, password: str, session: Session) -> Owner:
         session.commit()
     except IntegrityError as err:
         session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Email already registered"
-        ) from err
+        raise EmailTaken from err
     session.refresh(owner)
     return owner
 
@@ -48,11 +39,11 @@ def get_user_by_email(session: Session, email: str) -> Owner | None:
 def login(email: str, password: str, session: Session) -> Owner:
     owner = get_user_by_email(session, email)
     if owner is None:
-        raise unauthorized("Incorrect email or password")
+        raise WrongLogin
     try:
         ph.verify(owner.password_hash, password)
     except (VerifyMismatchError, InvalidHashError) as err:
-        raise unauthorized("Incorrect email or password") from err
+        raise WrongLogin from err
     if ph.check_needs_rehash(owner.password_hash):
         owner.password_hash = ph.hash(password)
         session.commit()
@@ -70,11 +61,11 @@ def get_current_user(
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.InvalidTokenError as err:
-        raise unauthorized("Could not validate credentials") from err
+        raise NotLoggedIn from err
     email = payload.get("sub")
     owner = get_user_by_email(session, email) if email else None
     if owner is None:
-        raise unauthorized("Could not validate credentials")
+        raise NotLoggedIn
     return owner
 
 
