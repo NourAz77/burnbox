@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from cleanup import scheduler
 from database import create_db_and_tables
 from errors import AppError, handle_app_error
 from routes import file, owner, target
@@ -10,7 +11,9 @@ from routes import file, owner, target
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
+    scheduler.start()
     yield
+    scheduler.shutdown()
 
 
 app = FastAPI(lifespan=lifespan)

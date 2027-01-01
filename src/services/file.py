@@ -5,7 +5,7 @@ from uuid import UUID
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import UploadFile
-from sqlmodel import Session
+from sqlmodel import Session, delete
 
 from config import MASTER_KEY, MAX_UPLOAD_MB
 from errors import (
@@ -136,3 +136,8 @@ def file_encrypt(data: bytes, file_id: UUID) -> tuple[bytes, bytes]:
 def file_decrypt(data: bytes, encrypted_key: bytes, file_id: UUID) -> bytes:
     data_key = decrypt_with_aes(encrypted_key, MASTER_KEY, file_id)
     return decrypt_with_aes(data, data_key, file_id)
+
+
+def files_clean_up(session: Session) -> None:
+    session.exec(delete(File).where(File.expires_at < now()))
+    session.commit()

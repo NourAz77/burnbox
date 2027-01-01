@@ -51,36 +51,36 @@ enter your email as the username.
 
 ## Settings
 
-| Name | Default | Description |
-|---|---|---|
-| `DATABASE_URL` | required | PostgreSQL connection URL |
-| `MASTER_KEY` | required | Encrypts the file keys. Generate with `openssl rand -base64 32` |
-| `SECRET_KEY` | required | Signs the login tokens. Generate with `openssl rand -hex 32` |
-| `ALGORITHM` | required | Login token algorithm, such as `HS256` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | required | How long a login lasts |
-| `ORIGIN_URL` | required | Base URL of the links sent by email |
-| `DEFAULT_EXPIRY_HOURS` | `24` | How long a file can be downloaded |
-| `MAX_UPLOAD_MB` | `25` | Maximum file size |
-| `SMTP_HOST` | `localhost` | Mail server |
-| `SMTP_PORT` | `1025` | Mail server port |
-| `MAIL_FROM` | `deaddrop@localhost` | Sender of the emails |
+| Name                          | Default              | Description                                                     |
+| ----------------------------- | -------------------- | --------------------------------------------------------------- |
+| `DATABASE_URL`                | required             | PostgreSQL connection URL                                       |
+| `MASTER_KEY`                  | required             | Encrypts the file keys. Generate with `openssl rand -base64 32` |
+| `SECRET_KEY`                  | required             | Signs the login tokens. Generate with `openssl rand -hex 32`    |
+| `ALGORITHM`                   | required             | Login token algorithm, such as `HS256`                          |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | required             | How long a login lasts                                          |
+| `ORIGIN_URL`                  | required             | Base URL of the links sent by email                             |
+| `DEFAULT_EXPIRY_HOURS`        | `24`                 | How long a file can be downloaded                               |
+| `MAX_UPLOAD_MB`               | `25`                 | Maximum file size                                               |
+| `SMTP_HOST`                   | `localhost`          | Mail server                                                     |
+| `SMTP_PORT`                   | `1025`               | Mail server port                                                |
+| `MAIL_FROM`                   | `deaddrop@localhost` | Sender of the emails                                            |
 
 > **Keep `MASTER_KEY` safe.** If you lose or change it, the files already stored can't be
 > decrypted.
 
 ## API
 
-| Method | Path | Login | Description |
-|---|---|---|---|
-| `POST` | `/createUser/` | No | Create an account |
-| `POST` | `/token` | No | Log in and get a token |
-| `GET` | `/users/me/` | Yes | Show the current user |
-| `POST` | `/uploadfile/` | Yes | Upload a file |
-| `GET` | `/files/{file_id}` | Yes | Show the details of your file |
-| `POST` | `/addTarget/` | Yes | Share your file and email the link |
-| `POST` | `/requestCode/` | No | Email a download code to the recipient |
-| `POST` | `/filesDownload/{file_id}` | No | Download with email, token and code |
-| `GET` | `/health` | No | Check that the API is running |
+| Method | Path                       | Login | Description                            |
+| ------ | -------------------------- | ----- | -------------------------------------- |
+| `POST` | `/createUser/`             | No    | Create an account                      |
+| `POST` | `/token`                   | No    | Log in and get a token                 |
+| `GET`  | `/users/me/`               | Yes   | Show the current user                  |
+| `POST` | `/uploadfile/`             | Yes   | Upload a file                          |
+| `GET`  | `/files/{file_id}`         | Yes   | Show the details of your file          |
+| `POST` | `/addTarget/`              | Yes   | Share your file and email the link     |
+| `POST` | `/requestCode/`            | No    | Email a download code to the recipient |
+| `POST` | `/filesDownload/{file_id}` | No    | Download with email, token and code    |
+| `GET`  | `/health`                  | No    | Check that the API is running          |
 
 Routes that need a login expect an `Authorization: Bearer <token>` header. `/token` takes
 form data, `/uploadfile/` takes a multipart form, and the other `POST` routes take JSON.
@@ -97,7 +97,6 @@ form data, `/uploadfile/` takes a multipart form, and the other `POST` routes ta
 
 ### Known limitations
 
-- Expired files can't be downloaded, but they are not deleted from the database yet.
 - Failed logins are counted in memory, so the count resets on restart and is separate for
   each server process.
 - The size limit is checked after the upload is received. Set a limit in your reverse
