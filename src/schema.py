@@ -20,7 +20,6 @@ class OwnerCreate(BaseModel):
 
 class AddTarget(BaseModel):
     email: EmailStr
-    file_id: UUID
 
 
 class ReturnTarget(BaseModel):

@@ -12,21 +12,21 @@ from services.owner import CurrentUserId
 router = APIRouter()
 
 
-@router.post("/uploadfile/")
+@router.post("")
 def create_upload_file(
     file: UploadFile, session: SessionDep, current_user_id: CurrentUserId
 ) -> File:
     return save_file(file, session, current_user_id)
 
 
-@router.get("/files/{file_id}")
+@router.get("/{file_id}")
 def read_file(
     file_id: UUID, session: SessionDep, current_user_id: CurrentUserId
 ) -> File:
     return get_owned_file(file_id, current_user_id, session)
 
 
-@router.post("/filesDownload/{file_id}")
+@router.post("/{file_id}/download")
 def download(file_id: UUID, params: DownloadParams, session: SessionDep) -> Response:
     file = download_file(file_id, params.email, params.token, params.otp, session)
     return Response(

@@ -72,18 +72,18 @@ enter your email as the username.
 
 | Method | Path                       | Login | Description                            |
 | ------ | -------------------------- | ----- | -------------------------------------- |
-| `POST` | `/createUser/`             | No    | Create an account                      |
+| `POST` | `/users`                   | No    | Create an account                      |
 | `POST` | `/token`                   | No    | Log in and get a token                 |
-| `GET`  | `/users/me/`               | Yes   | Show the current user                  |
-| `POST` | `/uploadfile/`             | Yes   | Upload a file                          |
+| `GET`  | `/users/me`                | Yes   | Show the current user                  |
+| `POST` | `/files`                   | Yes   | Upload a file                          |
 | `GET`  | `/files/{file_id}`         | Yes   | Show the details of your file          |
-| `POST` | `/addTarget/`              | Yes   | Share your file and email the link     |
-| `POST` | `/requestCode/`            | No    | Email a download code to the recipient |
-| `POST` | `/filesDownload/{file_id}` | No    | Download with email, token and code    |
+| `POST` | `/files/{file_id}/targets` | Yes   | Share your file and email the link     |
+| `POST` | `/codes`                   | No    | Email a download code to the recipient |
+| `POST` | `/files/{file_id}/download` | No    | Download with email, token and code    |
 | `GET`  | `/health`                  | No    | Check that the API is running          |
 
 Routes that need a login expect an `Authorization: Bearer <token>` header. `/token` takes
-form data, `/uploadfile/` takes a multipart form, and the other `POST` routes take JSON.
+form data, `/files` takes a multipart form, and the other `POST` routes take JSON.
 
 ## Security
 
