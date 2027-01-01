@@ -1,39 +1,55 @@
-from typing import Annotated
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from fastapi import APIRouter, HTTPException, Response, UploadFile
 
 from database import SessionDep
-from services.file import FileMissing, download_file, get_file, save_file
-from services.owner import get_current_user_id
+from models import File
+from schema import DownloadParams
+from services.file import (
+    FileExpired,
+    FileMissing,
+    Unauthorized,
+    download_file,
+    get_owned_file,
+    save_file,
+)
+from services.owner import CurrentUserId
 
 router = APIRouter()
 
 
 @router.post("/uploadfile/")
 def create_upload_file(
-    file: UploadFile,
-    session: SessionDep,
-    CurrentUserId: Annotated[UUID, Depends(get_current_user_id)],
-):
-    return save_file(file=file, session=session, currentUserId=CurrentUserId)
+    file: UploadFile, session: SessionDep, current_user_id: CurrentUserId
+) -> File:
+    return save_file(file, session, current_user_id)
 
 
 @router.get("/files/{file_id}")
-def read_file(file_id: str, session: SessionDep):
-    return get_file(file_id=UUID(file_id), session=session)
-
-
-@router.get("/filesDownload/{file_id}")
-def download(file_id: str, session: SessionDep):
+def read_file(
+    file_id: UUID, session: SessionDep, current_user_id: CurrentUserId
+) -> File:
     try:
-        res = download_file(file_id=UUID(file_id), session=session)
-    except FileMissing:
-        raise HTTPException(status_code=404, detail="File not found")
-    file_name = quote(res["file_name"])
+        return get_owned_file(file_id, current_user_id, session)
+    except FileMissing as err:
+        raise HTTPException(status_code=404, detail="File not found") from err
+
+
+@router.post("/filesDownload/{file_id}")
+def download(file_id: UUID, params: DownloadParams, session: SessionDep) -> Response:
+    try:
+        file = download_file(file_id, params.email, params.token, params.otp, session)
+    except FileMissing as err:
+        raise HTTPException(status_code=404, detail="File not found") from err
+    except FileExpired as err:
+        raise HTTPException(status_code=410, detail="File has expired") from err
+    except Unauthorized as err:
+        raise HTTPException(status_code=403, detail="Invalid link or code") from err
     return Response(
-        content=res["data"],
-        media_type=res["type"],
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{file_name}"},
+        content=file.data,
+        media_type=file.content_type,
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(file.name)}"
+        },
     )

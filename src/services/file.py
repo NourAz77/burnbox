@@ -1,84 +1,121 @@
-
-import datetime
 import os
-from typing import Annotated
-
-from fastapi import  Depends, UploadFile
-from config import MASTER_KEY
-from models import FileContent , File
-from sqlmodel import Session
+from dataclasses import dataclass
 from uuid import UUID
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from services.owner import get_current_user_id
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import UploadFile
+from sqlmodel import Session
+
+from config import MASTER_KEY
+from models import File, FileContent, Target
+from services.target import get_target_by_token, otp_matches
 from utils.time import now
+
+NONCE_SIZE = 12
+MAX_OTP_ATTEMPTS = 5
+
 
 class FileMissing(Exception):
     pass
+
+
 class FileExpired(Exception):
     pass
+
+
 class Unauthorized(Exception):
     pass
-def save_file(file:UploadFile , session : Session , currentUserId : UUID  )-> File:
-    f = File()
-    fc = FileContent()
-    f.owner_id=currentUserId
-    fc.file=f
+
+
+@dataclass
+class DownloadedFile:
+    data: bytes
+    name: str
+    content_type: str
+
+
+def save_file(file: UploadFile, session: Session, owner_id: UUID) -> File:
     data = file.file.read()
-    encrypt_result=file_encrypt(data,f.id)
-    fc.data=encrypt_result["data"]
-    fc.encrypted_key=encrypt_result["key"]
-    f.original_name = file.filename
-    f.content_type = file.content_type
-    f.size=file.size
-    session.add(f)
-    session.add(fc)
+    saved = File(
+        owner_id=owner_id,
+        original_name=file.filename or "file",
+        content_type=file.content_type or "application/octet-stream",
+        size=len(data),
+    )
+    encrypted_data, encrypted_key = file_encrypt(data, saved.id)
+    session.add(saved)
+    session.add(
+        FileContent(file=saved, data=encrypted_data, encrypted_key=encrypted_key)
+    )
     session.commit()
-    session.refresh(f)
-    return f
+    session.refresh(saved)
+    return saved
 
-def get_file(file_id: UUID, session: Session) -> File | None:
-    return session.get(File, file_id)
 
-def download_file(file_id: UUID, session: Session  ) -> dict[bytes,str,str] | None:
+def get_owned_file(file_id: UUID, owner_id: UUID, session: Session) -> File:
     file = session.get(File, file_id)
-    fileContent = session.get(FileContent, file_id)
-    if file is None:
+    # Same error in both cases, so we don't reveal that someone else's file exists.
+    if file is None or file.owner_id != owner_id:
         raise FileMissing
-    if not allow_download(file.expires_at):
+    return file
+
+
+def download_file(
+    file_id: UUID, email: str, token: str, otp: str, session: Session
+) -> DownloadedFile:
+    file = session.get(File, file_id)
+    content = session.get(FileContent, file_id)
+    if file is None or content is None:
+        raise FileMissing
+    if now() > file.expires_at:
         raise FileExpired
-    data = file_decrypt(fileContent.data,fileContent.encrypted_key,file_id)
-    return {"data":data , "file_name"  : file.original_name , "type" : file.content_type} 
+    target = check_share(file, email, token, otp, session)
+
+    result = DownloadedFile(
+        data=file_decrypt(content.data, content.encrypted_key, file_id),
+        name=file.original_name,
+        content_type=file.content_type,
+    )
+    target.otp_attempts = 0
+    target.downloaded_at = now()
+    session.commit()
+    return result
 
 
-def encrypt_with_aes(input: bytes, enc_key: bytes,file_id: UUID = None)->bytes:
-    nonce = os.urandom(12)
-    cipher = AESGCM(enc_key)
-    encrypted = cipher.encrypt(nonce, input, file_id.bytes)
-    return nonce+encrypted
+def check_share(
+    file: File, email: str, token: str, otp: str, session: Session
+) -> Target:
+    target = get_target_by_token(session, token)
+    if target is None or target.file_id != file.id or target.email != email:
+        raise Unauthorized
+    if target.otp_attempts >= MAX_OTP_ATTEMPTS:
+        raise Unauthorized
+    if not otp_matches(target, otp):
+        target.otp_attempts += 1
+        session.commit()
+        raise Unauthorized
+    return target
 
-def decrypt_with_aes(input: bytes, enc_key: bytes,file_id: UUID = None)->bytes:
-    split=12
-    nonce = input[:split]
-    encrypted = input[split:]
-    cipher = AESGCM(enc_key)
-    decrypted = cipher.decrypt(nonce, encrypted, file_id.bytes)
-    return decrypted
+
+def encrypt_with_aes(data: bytes, key: bytes, file_id: UUID) -> bytes:
+    nonce = os.urandom(NONCE_SIZE)
+    return nonce + AESGCM(key).encrypt(nonce, data, file_id.bytes)
 
 
-def file_encrypt(file:bytes,file_id: UUID) -> dict[bytes,bytes]:
-    data_key = AESGCM.generate_key(bit_length=256)   
-    encrypted_data=encrypt_with_aes(file,data_key,file_id)
-    encrypted_key=encrypt_with_aes(data_key,MASTER_KEY,file_id)
-    return {"data" : encrypted_data , "key" : encrypted_key}
+def decrypt_with_aes(data: bytes, key: bytes, file_id: UUID) -> bytes:
+    nonce, encrypted = data[:NONCE_SIZE], data[NONCE_SIZE:]
+    return AESGCM(key).decrypt(nonce, encrypted, file_id.bytes)
 
-def file_decrypt(file:bytes,encrypted_key:bytes,file_id: UUID) -> bytes:
-    encryption_key=decrypt_with_aes(encrypted_key,MASTER_KEY,file_id)
-    data=decrypt_with_aes(file,encryption_key,file_id)
-    
-    return data
 
-def allow_download(expiration:datetime) -> bool:
-    if now() > expiration : 
-        return False
-    return True
+def file_encrypt(data: bytes, file_id: UUID) -> tuple[bytes, bytes]:
+    """Return the encrypted data and the encrypted key that unlocks it."""
+    data_key = AESGCM.generate_key(bit_length=256)
+    return (
+        encrypt_with_aes(data, data_key, file_id),
+        encrypt_with_aes(data_key, MASTER_KEY, file_id),
+    )
+
+
+def file_decrypt(data: bytes, encrypted_key: bytes, file_id: UUID) -> bytes:
+    data_key = decrypt_with_aes(encrypted_key, MASTER_KEY, file_id)
+    return decrypt_with_aes(data, data_key, file_id)

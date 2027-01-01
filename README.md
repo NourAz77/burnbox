@@ -6,7 +6,7 @@ A FastAPI service for transferring files securely.
 
 ```sh
 createdb secure_file_transfer
-cp .env.example .env   # then set your Postgres user and password
+cp .env.example .env   # then fill in the values
 uv sync
 uv run --env-file .env fastapi dev src/main.py
 ```

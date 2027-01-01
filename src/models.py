@@ -1,10 +1,9 @@
-from datetime import UTC, datetime ,timedelta
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlmodel import DateTime, Field, Relationship, SQLModel
 
 from utils.time import deadline, now
-
 
 
 class Owner(SQLModel, table=True):
@@ -21,13 +20,15 @@ class File(SQLModel, table=True):
     content_type: str
     size: int
     created_at: datetime = Field(default_factory=now, sa_type=DateTime(timezone=True))
-    expires_at: datetime = Field(default_factory=deadline,sa_type=DateTime(timezone=True), index=True)
+    expires_at: datetime = Field(
+        default_factory=deadline, sa_type=DateTime(timezone=True), index=True
+    )
 
     owner_id: UUID = Field(foreign_key="owner.id", index=True)
     owner: Owner = Relationship(back_populates="files")
     targets: list["Target"] = Relationship(back_populates="file", cascade_delete=True)
-    Content: "FileContent" = Relationship(back_populates="file", cascade_delete=True)
-    
+    content: "FileContent" = Relationship(back_populates="file", cascade_delete=True)
+
 
 class Target(SQLModel, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
@@ -48,8 +49,7 @@ class Target(SQLModel, table=True):
 
 
 class FileContent(SQLModel, table=True):
-    file_id: UUID = Field(foreign_key="file.id", ondelete="CASCADE" , primary_key=True)
-    data : bytes
+    file_id: UUID = Field(foreign_key="file.id", ondelete="CASCADE", primary_key=True)
+    data: bytes
     encrypted_key: bytes
-    file: File = Relationship(back_populates="Content")
-    
+    file: File = Relationship(back_populates="content")
