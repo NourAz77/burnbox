@@ -11,4 +11,4 @@ ACCESS_TOKEN_EXPIRE_MINUTES = float(os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"])
 ORIGIN_URL = os.environ["ORIGIN_URL"]
 SMTP_HOST = os.environ.get("SMTP_HOST", "localhost")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "1025"))
-MAIL_FROM = os.environ.get("MAIL_FROM", "deaddrop@localhost")
+MAIL_FROM = os.environ.get("MAIL_FROM", "burnbox@localhost")

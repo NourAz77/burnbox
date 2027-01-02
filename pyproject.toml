@@ -1,5 +1,5 @@
 [project]
-name = "secure-file-transfer"
+name = "burnbox"
 version = "0.1.0"
 description = "A FastAPI service for transferring files securely."
 readme = "README.md"

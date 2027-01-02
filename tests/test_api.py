@@ -217,6 +217,20 @@ def test_code_expires(client, engine, share, file_id):
     assert response.status_code == 403
 
 
+def test_code_works_only_once(client, engine, share, file_id, outbox):
+    params = share()
+    url = f"/files/{file_id}/download"
+    assert client.post(url, json=params).status_code == 200
+    assert client.post(url, json=params).status_code == 403
+
+    too_soon = client.post("/codes", json={"token": params["token"]})
+    assert too_soon.status_code == 429
+
+    skip_time(engine, timedelta(minutes=2))
+    params["otp"] = get_code(client, outbox, params["token"])
+    assert client.post(url, json=params).status_code == 200
+
+
 def test_code_requested_too_soon(client, share, outbox):
     params = share()
     sent = len(outbox)

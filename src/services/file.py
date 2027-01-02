@@ -5,7 +5,7 @@ from uuid import UUID
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import UploadFile
-from sqlmodel import Session, delete
+from sqlmodel import Session, delete, update
 
 from config import MASTER_KEY, MAX_UPLOAD_MB
 from errors import (
@@ -81,10 +81,19 @@ def download_file(
         name=file.original_name,
         content_type=file.content_type,
     )
-    target.otp_attempts = 0
-    target.downloaded_at = now()
-    session.commit()
+    use_code(target, session)
     return result
+
+
+def use_code(target: Target, session: Session) -> None:
+    used = session.exec(
+        update(Target)
+        .where(Target.id == target.id, Target.otp_hash == target.otp_hash)
+        .values(otp_hash=None, otp_attempts=0, downloaded_at=now())
+    )
+    if used.rowcount != 1:
+        raise InvalidLinkOrCode
+    session.commit()
 
 
 def request_code(token: str, session: Session) -> None:

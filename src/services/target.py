@@ -45,7 +45,7 @@ def send_otp(target: Target, session: Session) -> None:
     send_mail(
         target.email,
         "Your download code",
-        f"Your code is {otp}. It works for 10 minutes.",
+        f"Your code is {otp}. It works once, for 10 minutes.",
     )
     session.commit()
 

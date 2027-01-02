@@ -1,4 +1,4 @@
-# Deaddrop
+# Burnbox
 
 A backend for sharing files securely. You upload a file, share it with someone by
 email, and they download it with a private link and a one-time code. Files are
@@ -25,7 +25,7 @@ You need [uv](https://docs.astral.sh/uv/), PostgreSQL and
 development.
 
 ```sh
-createdb deaddrop
+createdb burnbox
 cp .env.example .env
 uv sync
 ```
@@ -63,7 +63,7 @@ enter your email as the username.
 | `MAX_UPLOAD_MB`               | `25`                 | Maximum file size                                               |
 | `SMTP_HOST`                   | `localhost`          | Mail server                                                     |
 | `SMTP_PORT`                   | `1025`               | Mail server port                                                |
-| `MAIL_FROM`                   | `deaddrop@localhost` | Sender of the emails                                            |
+| `MAIL_FROM`                   | `burnbox@localhost`  | Sender of the emails                                            |
 
 > **Keep `MASTER_KEY` safe.** If you lose or change it, the files already stored can't be
 > decrypted.
@@ -90,8 +90,8 @@ form data, `/files` takes a multipart form, and the other `POST` routes take JSO
 - **Files** are encrypted with AES-256-GCM. Each file has its own key, which is stored
   encrypted with `MASTER_KEY`.
 - **Passwords and download codes** are hashed with Argon2, and link tokens with SHA-256.
-- **Download codes** last 10 minutes and lock after 5 wrong attempts. A new one can be
-  requested once a minute.
+- **Download codes** work once, last 10 minutes and lock after 5 wrong attempts. A new one
+  can be requested once a minute.
 - **Logins** are blocked for up to 15 minutes after 5 failures from the same address for
   the same email.
 
